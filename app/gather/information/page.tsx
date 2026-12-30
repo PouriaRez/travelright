@@ -23,7 +23,13 @@ import {
   type ChatMessage,
   type ChatStore,
 } from '@/lib/chat-storage';
+import { LoginModal } from '@/app/components/Authentication/LoginModal';
+import {
+  guestLoginRequired,
+  LOGIN_REQUIRED_CODE,
+} from '@/lib/guest-chat';
 import { ChatSidebar } from './ChatSidebar';
+import { useSession } from 'next-auth/react';
 import {
   AlertCircle,
   Loader2,
@@ -48,11 +54,15 @@ export default function TravelChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
+  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const { status } = useSession();
+  const isAuthenticated = status === 'authenticated';
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const activeChat = store ? getActiveChat(store) : null;
   const messages = activeChat?.messages ?? [];
+  const guestLocked = guestLoginRequired(store, isAuthenticated);
 
   useEffect(() => {
     setStore(loadChatStore());
@@ -64,14 +74,30 @@ export default function TravelChatPage() {
   }, [store]);
 
   useEffect(() => {
+    if (guestLocked) setLoginModalOpen(true);
+  }, [guestLocked]);
+
+  useEffect(() => {
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
       behavior: 'smooth',
     });
   }, [messages, loading, error, store?.activeChatId]);
 
+  function requireLoginOr(action: () => void) {
+    if (guestLocked) {
+      setLoginModalOpen(true);
+      return;
+    }
+    action();
+  }
+
   function handleNewChat() {
     if (loading) return;
+    if (guestLocked) {
+      setLoginModalOpen(true);
+      return;
+    }
     const chat = createChatSession();
     setStore((prev) => (prev ? addChatToStore(prev, chat) : prev));
     setError(null);
@@ -82,6 +108,10 @@ export default function TravelChatPage() {
 
   function handleSelectChat(chatId: string) {
     if (loading || !store || chatId === store.activeChatId) return;
+    if (guestLocked) {
+      setLoginModalOpen(true);
+      return;
+    }
     setStore(setActiveChat(store, chatId));
     setError(null);
     setInput('');
@@ -98,6 +128,10 @@ export default function TravelChatPage() {
     e?.preventDefault();
     const content = (text ?? input).trim();
     if (!content || loading || !store || !activeChat) return;
+    if (guestLocked) {
+      setLoginModalOpen(true);
+      return;
+    }
 
     const chatId = activeChat.id;
     const newMessages: ChatMessage[] = [
@@ -128,6 +162,9 @@ export default function TravelChatPage() {
       const data = await res.json();
 
       if (!res.ok) {
+        if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
+          setLoginModalOpen(true);
+        }
         setError(data.error ?? GENERIC_ERROR);
         return;
       }
@@ -160,7 +197,7 @@ export default function TravelChatPage() {
     onSelect: handleSelectChat,
     onNewChat: handleNewChat,
     onRename: handleRenameChat,
-    disabled: loading,
+    disabled: loading || guestLocked,
   };
 
   return (
@@ -238,7 +275,11 @@ export default function TravelChatPage() {
                       <button
                         key={suggestion}
                         type="button"
-                        onClick={() => sendMessage(undefined, suggestion)}
+                        onClick={() =>
+                          requireLoginOr(() =>
+                            sendMessage(undefined, suggestion),
+                          )
+                        }
                         className="rounded-4xl border border-border bg-background px-4 py-2.5 text-left text-sm text-foreground transition-colors hover:border-primary/30 hover:bg-muted/80 sm:text-center"
                       >
                         {suggestion}
@@ -325,13 +366,15 @@ export default function TravelChatPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Where do you want to go?"
-                  disabled={loading || !hydrated}
+                  disabled={loading || !hydrated || guestLocked}
                   className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
                 />
                 <Button
                   type="submit"
                   size="icon"
-                  disabled={loading || !input.trim() || !hydrated}
+                  disabled={
+                    loading || !input.trim() || !hydrated || guestLocked
+                  }
                   className="size-10 shrink-0 rounded-3xl"
                   aria-label="Send message"
                 >
@@ -343,12 +386,16 @@ export default function TravelChatPage() {
                 </Button>
               </form>
               <p className="mx-auto mt-2 max-w-3xl text-center text-xs text-muted-foreground md:max-w-4xl">
-                AI suggestions—always double-check dates and bookings.
+                {guestLocked
+                  ? 'Sign in to continue this conversation.'
+                  : 'AI suggestions—always double-check dates and bookings.'}
               </p>
             </footer>
           </div>
         </div>
       </div>
+
+      <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
     </div>
   );
 }

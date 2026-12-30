@@ -1,10 +1,17 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { auth } from './auth';
 
-const publicRoutes = ['/'];
+function isPublicRoute(pathname: string) {
+  return (
+    pathname === '/' ||
+    pathname.startsWith('/gather') ||
+    pathname.startsWith('/destinations') ||
+    pathname.startsWith('/mission')
+  );
+}
 
 export default async function middleware(req: NextRequest) {
-  if (!publicRoutes.includes(req.nextUrl.pathname)) {
+  if (!isPublicRoute(req.nextUrl.pathname)) {
     const session = await auth();
     if (!session) {
       return NextResponse.redirect(new URL('/', req.nextUrl));

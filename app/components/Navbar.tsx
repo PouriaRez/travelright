@@ -114,12 +114,20 @@ const Navbar = async () => {
 
               <div className="flex flex-col gap-4 p-4">
                 {NAV_ITEMS.map((item) => (
-                  <SheetClose key={item.href}>
-                    <NavLink
-                      {...item}
-                      iconSize={20}
-                      textClassName="text-xl font-medium"
+                  <SheetClose
+                    key={item.href}
+                    render={
+                      <Link
+                        href={item.href}
+                        className="group flex w-full items-center gap-2 text-zinc-600 hover:text-zinc-950 transition-colors duration-200"
+                      />
+                    }
+                  >
+                    <item.icon
+                      size={20}
+                      className="text-zinc-400 group-hover:text-zinc-900 transition-colors duration-200"
                     />
+                    <span className="text-xl font-medium">{item.label}</span>
                   </SheetClose>
                 ))}
               </div>
