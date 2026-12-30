@@ -2,7 +2,8 @@
 
 import { useEffect, useRef, useState } from 'react';
 import Link from 'next/link';
-import { Button } from '@/components/ui/button';
+import { buttonVariants } from '@/components/ui/button';
+import { cn } from '@/lib/utils';
 import {
   Target,
   Heart,
@@ -167,11 +168,12 @@ const MissionPage = () => {
           <p className="mt-4 text-zinc-600">
             Tell us what you like, and let us handle the rest.
           </p>
-          <Link href="/gather/information">
-            <Button size="lg" className="group mt-8 text-lg">
-              Plan My Trip
-              <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
-            </Button>
+          <Link
+            href="/gather/information"
+            className={cn(buttonVariants({ size: 'lg' }), 'group mt-8 text-lg')}
+          >
+            Plan My Trip
+            <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />
           </Link>
         </div>
       </section>
