@@ -24,10 +24,7 @@ import {
   type ChatStore,
 } from '@/lib/chat-storage';
 import { LoginModal } from '@/app/components/Authentication/LoginModal';
-import {
-  guestLoginRequired,
-  LOGIN_REQUIRED_CODE,
-} from '@/lib/guest-chat';
+import { LOGIN_REQUIRED_CODE } from '@/lib/chat-auth';
 import { ChatSidebar } from './ChatSidebar';
 import { useSession } from 'next-auth/react';
 import {
@@ -54,15 +51,18 @@ export default function TravelChatPage() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [loginPromptDismissed, setLoginPromptDismissed] = useState(false);
   const { status } = useSession();
+  const sessionReady = status !== 'loading';
   const isAuthenticated = status === 'authenticated';
+  const chatLocked = sessionReady && !isAuthenticated;
+  const composerLocked = !sessionReady || chatLocked;
+  const loginModalOpen = chatLocked && !loginPromptDismissed;
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
   const activeChat = store ? getActiveChat(store) : null;
   const messages = activeChat?.messages ?? [];
-  const guestLocked = guestLoginRequired(store, isAuthenticated);
 
   useEffect(() => {
     setStore(loadChatStore());
@@ -74,28 +74,29 @@ export default function TravelChatPage() {
   }, [store]);
 
   useEffect(() => {
-    if (guestLocked) setLoginModalOpen(true);
-  }, [guestLocked]);
-
-  useEffect(() => {
     scrollRef.current?.scrollTo({
       top: scrollRef.current.scrollHeight,
       behavior: 'smooth',
     });
   }, [messages, loading, error, store?.activeChatId]);
 
+  function promptLogin() {
+    setLoginPromptDismissed(false);
+  }
+
   function requireLoginOr(action: () => void) {
-    if (guestLocked) {
-      setLoginModalOpen(true);
+    if (!sessionReady) return;
+    if (chatLocked) {
+      promptLogin();
       return;
     }
     action();
   }
 
   function handleNewChat() {
-    if (loading) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
+    if (loading || !sessionReady) return;
+    if (chatLocked) {
+      promptLogin();
       return;
     }
     const chat = createChatSession();
@@ -108,10 +109,6 @@ export default function TravelChatPage() {
 
   function handleSelectChat(chatId: string) {
     if (loading || !store || chatId === store.activeChatId) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
-      return;
-    }
     setStore(setActiveChat(store, chatId));
     setError(null);
     setInput('');
@@ -128,8 +125,9 @@ export default function TravelChatPage() {
     e?.preventDefault();
     const content = (text ?? input).trim();
     if (!content || loading || !store || !activeChat) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
+    if (!sessionReady) return;
+    if (chatLocked) {
+      promptLogin();
       return;
     }
 
@@ -163,7 +161,7 @@ export default function TravelChatPage() {
 
       if (!res.ok) {
         if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
-          setLoginModalOpen(true);
+          promptLogin();
         }
         setError(data.error ?? GENERIC_ERROR);
         return;
@@ -197,7 +195,7 @@ export default function TravelChatPage() {
     onSelect: handleSelectChat,
     onNewChat: handleNewChat,
     onRename: handleRenameChat,
-    disabled: loading || guestLocked,
+    disabled: loading,
   };
 
   return (
@@ -359,6 +357,9 @@ export default function TravelChatPage() {
             <footer className="border-t border-border/80 bg-card/80 p-4 backdrop-blur-sm md:px-6 md:py-5">
               <form
                 onSubmit={(e) => sendMessage(e)}
+                onClick={() => {
+                  if (chatLocked) promptLogin();
+                }}
                 className="mx-auto flex w-full max-w-3xl items-center gap-2 rounded-4xl border border-input bg-background p-1.5 pl-4 shadow-sm transition-[box-shadow,border-color] focus-within:border-ring/50 focus-within:ring-3 focus-within:ring-ring/20 md:max-w-4xl"
               >
                 <input
@@ -366,14 +367,14 @@ export default function TravelChatPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Where do you want to go?"
-                  disabled={loading || !hydrated || guestLocked}
-                  className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
+                  disabled={loading || !hydrated || composerLocked}
+                  className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:opacity-60"
                 />
                 <Button
                   type="submit"
                   size="icon"
                   disabled={
-                    loading || !input.trim() || !hydrated || guestLocked
+                    loading || !input.trim() || !hydrated || composerLocked
                   }
                   className="size-10 shrink-0 rounded-3xl"
                   aria-label="Send message"
@@ -386,8 +387,8 @@ export default function TravelChatPage() {
                 </Button>
               </form>
               <p className="mx-auto mt-2 max-w-3xl text-center text-xs text-muted-foreground md:max-w-4xl">
-                {guestLocked
-                  ? 'Sign in to continue this conversation.'
+                {chatLocked
+                  ? 'Sign in to start planning.'
                   : 'AI suggestions—always double-check dates and bookings.'}
               </p>
             </footer>
@@ -395,7 +396,12 @@ export default function TravelChatPage() {
         </div>
       </div>
 
-      <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
+      <LoginModal
+        open={loginModalOpen}
+        onOpenChange={(open) => {
+          if (!open) setLoginPromptDismissed(true);
+        }}
+      />
     </div>
   );
 }

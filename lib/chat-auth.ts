@@ -1,0 +1,1 @@
+export const LOGIN_REQUIRED_CODE = 'LOGIN_REQUIRED';

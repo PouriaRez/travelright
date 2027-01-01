@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { headers } from 'next/headers';
 import { auth } from '@/auth';
-import { canGuestPostChatMessages, LOGIN_REQUIRED_CODE } from '@/lib/guest-chat';
+import { LOGIN_REQUIRED_CODE } from '@/lib/chat-auth';
 import { ratelimit } from '../../../lib/rate-limit';
 import { generateText, isStepCount } from 'ai';
 import { searchPlacesTool } from '../../../lib/ai/tools/search-place';
@@ -63,6 +63,17 @@ Once you have enough, call search_places.
  */
 
 export async function POST(req: NextRequest) {
+  const session = await auth();
+  if (!session) {
+    return NextResponse.json(
+      {
+        error: 'Sign in to start planning.',
+        code: LOGIN_REQUIRED_CODE,
+      },
+      { status: 401 },
+    );
+  }
+
   // Rate limiting
   const ip = (await headers()).get('x-forwarded-for') ?? 'anonymous';
   const { success, limit, remaining, reset } = await ratelimit.limit(ip);
@@ -88,17 +99,6 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(
       { error: 'Invalid request body' },
       { status: 400 },
-    );
-  }
-
-  const session = await auth();
-  if (!session && !canGuestPostChatMessages(messages)) {
-    return NextResponse.json(
-      {
-        error: 'Sign in to continue chatting.',
-        code: LOGIN_REQUIRED_CODE,
-      },
-      { status: 401 },
     );
   }
 
