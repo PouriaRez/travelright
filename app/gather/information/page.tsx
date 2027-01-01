@@ -12,15 +12,13 @@ import {
 import { cn } from '@/lib/utils';
 import {
   addChatToStore,
-  createChatSession,
-  DEFAULT_CHAT_NAME,
-  deriveChatTitle,
+  clearLocalChatStorage,
+  createEmptyStore,
   getActiveChat,
-  loadChatStore,
-  saveChatStore,
+  replaceChatInStore,
   setActiveChat,
   updateChatInStore,
-  type ChatMessage,
+  type ChatSession,
   type ChatStore,
 } from '@/lib/chat-storage';
 import { LoginModal } from '@/app/components/Authentication/LoginModal';
@@ -46,7 +44,8 @@ const SUGGESTIONS = [
 ];
 
 export default function TravelChatPage() {
-  const [store, setStore] = useState<ChatStore | null>(null);
+  const [remoteStore, setRemoteStore] = useState<ChatStore | null>(null);
+  const [loadedChatIds, setLoadedChatIds] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,17 +60,76 @@ export default function TravelChatPage() {
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const store = !sessionReady
+    ? null
+    : !isAuthenticated
+      ? createEmptyStore()
+      : remoteStore;
   const activeChat = store ? getActiveChat(store) : null;
   const messages = activeChat?.messages ?? [];
 
   useEffect(() => {
-    setStore(loadChatStore());
-  }, []);
+    if (!sessionReady || !isAuthenticated) {
+      if (sessionReady && !isAuthenticated) {
+        clearLocalChatStorage();
+      }
+      return;
+    }
 
-  useEffect(() => {
-    if (!store) return;
-    saveChatStore(store);
-  }, [store]);
+    let cancelled = false;
+
+    async function loadChats() {
+      try {
+        const res = await fetch('/api/chats');
+        const data = await res.json();
+
+        if (!res.ok) {
+          if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
+            setLoginPromptDismissed(false);
+          }
+          if (!cancelled) {
+            setError(data.error ?? GENERIC_ERROR);
+            setRemoteStore(createEmptyStore());
+          }
+          return;
+        }
+
+        const chats = (data.chats ?? []) as ChatSession[];
+        const activeChatId =
+          typeof data.activeChatId === 'string'
+            ? data.activeChatId
+            : (chats[0]?.id ?? '');
+
+        if (cancelled) return;
+        setRemoteStore({ activeChatId, chats });
+        setLoadedChatIds([]);
+        setError(null);
+
+        if (activeChatId) {
+          const detailRes = await fetch(`/api/chats/${activeChatId}`);
+          const detail = await detailRes.json();
+          if (!cancelled && detailRes.ok && detail.chat) {
+            setRemoteStore((prev) =>
+              prev
+                ? replaceChatInStore(prev, detail.chat as ChatSession)
+                : prev,
+            );
+            setLoadedChatIds([activeChatId]);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setError(GENERIC_ERROR);
+          setRemoteStore(createEmptyStore());
+        }
+      }
+    }
+
+    void loadChats();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionReady, isAuthenticated]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -93,32 +151,93 @@ export default function TravelChatPage() {
     action();
   }
 
-  function handleNewChat() {
+  async function handleNewChat() {
     if (loading || !sessionReady) return;
     if (chatLocked) {
       promptLogin();
       return;
     }
-    const chat = createChatSession();
-    setStore((prev) => (prev ? addChatToStore(prev, chat) : prev));
-    setError(null);
-    setInput('');
-    setMobileNavOpen(false);
-    inputRef.current?.focus();
+
+    try {
+      const res = await fetch('/api/chats', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
+          promptLogin();
+        }
+        setError(data.error ?? GENERIC_ERROR);
+        return;
+      }
+
+      const chat = data.chat as ChatSession;
+      setRemoteStore((prev) =>
+        prev ? addChatToStore(prev, chat) : { activeChatId: chat.id, chats: [chat] },
+      );
+      setLoadedChatIds((prev) =>
+        prev.includes(chat.id) ? prev : [...prev, chat.id],
+      );
+      setError(null);
+      setInput('');
+      setMobileNavOpen(false);
+      inputRef.current?.focus();
+    } catch {
+      setError(GENERIC_ERROR);
+    }
   }
 
-  function handleSelectChat(chatId: string) {
+  async function handleSelectChat(chatId: string) {
     if (loading || !store || chatId === store.activeChatId) return;
-    setStore(setActiveChat(store, chatId));
+    setRemoteStore(setActiveChat(store, chatId));
     setError(null);
     setInput('');
     setMobileNavOpen(false);
-    inputRef.current?.focus();
+
+    if (loadedChatIds.includes(chatId)) {
+      inputRef.current?.focus();
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/chats/${chatId}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? GENERIC_ERROR);
+        return;
+      }
+      setRemoteStore((prev) =>
+        prev ? replaceChatInStore(prev, data.chat as ChatSession) : prev,
+      );
+      setLoadedChatIds((prev) =>
+        prev.includes(chatId) ? prev : [...prev, chatId],
+      );
+    } catch {
+      setError(GENERIC_ERROR);
+    } finally {
+      inputRef.current?.focus();
+    }
   }
 
-  function handleRenameChat(chatId: string, name: string) {
+  async function handleRenameChat(chatId: string, name: string) {
     if (!store) return;
-    setStore(updateChatInStore(store, chatId, { name }));
+    setRemoteStore(updateChatInStore(store, chatId, { name }));
+
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? GENERIC_ERROR);
+        return;
+      }
+      setRemoteStore((prev) =>
+        prev ? replaceChatInStore(prev, data.chat as ChatSession) : prev,
+      );
+    } catch {
+      setError(GENERIC_ERROR);
+    }
   }
 
   async function sendMessage(e?: React.FormEvent, text?: string) {
@@ -132,18 +251,9 @@ export default function TravelChatPage() {
     }
 
     const chatId = activeChat.id;
-    const newMessages: ChatMessage[] = [
-      ...activeChat.messages,
-      { role: 'user', content },
-    ];
-
-    const shouldAutoTitle =
-      activeChat.name === DEFAULT_CHAT_NAME && activeChat.messages.length === 0;
-
-    setStore(
+    setRemoteStore(
       updateChatInStore(store, chatId, {
-        messages: newMessages,
-        ...(shouldAutoTitle ? { name: deriveChatTitle(content) } : {}),
+        messages: [...activeChat.messages, { role: 'user', content }],
       }),
     );
     setInput('');
@@ -154,7 +264,7 @@ export default function TravelChatPage() {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: newMessages }),
+        body: JSON.stringify({ chatId, content }),
       });
 
       const data = await res.json();
@@ -167,17 +277,26 @@ export default function TravelChatPage() {
         return;
       }
 
-      setStore((prev) => {
-        if (!prev) return prev;
-        const chat = prev.chats.find((c) => c.id === chatId);
-        if (!chat) return prev;
-        return updateChatInStore(prev, chatId, {
-          messages: [
-            ...chat.messages,
-            { role: 'assistant', content: data.content },
-          ],
+      if (data.chat) {
+        setRemoteStore((prev) =>
+          prev ? replaceChatInStore(prev, data.chat as ChatSession) : prev,
+        );
+        setLoadedChatIds((prev) =>
+          prev.includes(chatId) ? prev : [...prev, chatId],
+        );
+      } else {
+        setRemoteStore((prev) => {
+          if (!prev) return prev;
+          const chat = prev.chats.find((c) => c.id === chatId);
+          if (!chat) return prev;
+          return updateChatInStore(prev, chatId, {
+            messages: [
+              ...chat.messages,
+              { role: 'assistant', content: data.content },
+            ],
+          });
         });
-      });
+      }
     } catch {
       setError(GENERIC_ERROR);
     } finally {

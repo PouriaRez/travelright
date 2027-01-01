@@ -1,8 +1,13 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
 import { headers } from 'next/headers';
-import { auth } from '@/auth';
 import { LOGIN_REQUIRED_CODE } from '@/lib/chat-auth';
+import {
+  DEFAULT_CHAT_NAME,
+  deriveChatTitle,
+} from '@/lib/chat-storage';
+import { appendChatMessage, getChatForUser } from '@/lib/chats';
+import { getSessionUserId } from '@/lib/session-user';
 import { ratelimit } from '../../../lib/rate-limit';
 import { generateText, isStepCount } from 'ai';
 import { searchPlacesTool } from '../../../lib/ai/tools/search-place';
@@ -63,8 +68,8 @@ Once you have enough, call search_places.
  */
 
 export async function POST(req: NextRequest) {
-  const session = await auth();
-  if (!session) {
+  const userId = await getSessionUserId();
+  if (!userId) {
     return NextResponse.json(
       {
         error: 'Sign in to start planning.',
@@ -94,15 +99,38 @@ export async function POST(req: NextRequest) {
     );
   }
 
-  const { messages } = await req.json();
-  if (!Array.isArray(messages)) {
+  const body = await req.json().catch(() => null);
+  const chatId = typeof body?.chatId === 'string' ? body.chatId : '';
+  const content = typeof body?.content === 'string' ? body.content.trim() : '';
+
+  if (!chatId || !content) {
     return NextResponse.json(
       { error: 'Invalid request body' },
       { status: 400 },
     );
   }
 
+  const existing = await getChatForUser(userId, chatId);
+  if (!existing) {
+    return NextResponse.json({ error: 'Chat not found.' }, { status: 404 });
+  }
+
+  const shouldAutoTitle =
+    existing.name === DEFAULT_CHAT_NAME && existing.messages.length === 0;
+  const nextTitle = shouldAutoTitle ? deriveChatTitle(content) : undefined;
+  const messages = [...existing.messages, { role: 'user' as const, content }];
+
   try {
+    const savedUserMessage = await appendChatMessage(
+      userId,
+      chatId,
+      { role: 'user', content },
+      nextTitle,
+    );
+    if (!savedUserMessage) {
+      return NextResponse.json({ error: 'Chat not found.' }, { status: 404 });
+    }
+
     const result = await generateText({
       model: hf('meta-llama/Llama-3.3-70B-Instruct'),
       system: SYSTEM_PROMPT,
@@ -118,8 +146,13 @@ export async function POST(req: NextRequest) {
     console.log('Finish reason:', result.finishReason);
     console.log('-------------');
 
+    const chat = await appendChatMessage(userId, chatId, {
+      role: 'assistant',
+      content: result.text,
+    });
+
     return NextResponse.json(
-      { content: result.text },
+      { content: result.text, chat },
       {
         status: 200,
         headers: {
