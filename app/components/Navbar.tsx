@@ -1,5 +1,8 @@
 import Link from 'next/link';
 import AuthButton from './Authentication/AuthButton';
+import { ThemeChoice } from './ThemeChoice';
+import { ThemeToggle } from './ThemeToggle';
+import { UserMenu } from './UserMenu';
 import {
   Sheet,
   SheetClose,
@@ -35,8 +38,8 @@ const NAV_ITEMS: NavItem[] = [
 const WelcomeUser = ({ name }: { name?: string | null }) => {
   if (!name) return null;
   return (
-    <div className="cursor-default text-sm font-medium text-zinc-500 px-4">
-      Hi, <span className="text-zinc-800">{name}</span> 👋
+    <div className="cursor-default px-4 text-sm font-medium text-muted-foreground md:px-0">
+      Hi, <span className="text-foreground">{name}</span>
     </div>
   );
 };
@@ -50,11 +53,11 @@ const NavLink = ({
 }: NavItem & { iconSize: number; textClassName: string }) => (
   <Link
     href={href}
-    className="group flex items-center gap-2 text-zinc-600 hover:text-zinc-950 transition-colors duration-200"
+    className="group flex items-center gap-2 text-muted-foreground transition-colors duration-200 hover:text-foreground"
   >
     <Icon
       size={iconSize}
-      className="text-zinc-400 group-hover:text-zinc-900 transition-colors duration-200"
+      className="text-muted-foreground transition-colors duration-200 group-hover:text-foreground"
     />
     <span className={textClassName}>{label}</span>
   </Link>
@@ -62,20 +65,22 @@ const NavLink = ({
 
 const Navbar = async () => {
   const session = await auth();
-  const username = session?.user?.name;
+  const user = session?.user;
+  const username = user?.name;
 
   return (
-    <nav className="sticky top-0 z-50 w-full border-b border-zinc-200/60 bg-white/80 backdrop-blur-md">
-      <div className="w-full flex justify-between items-center px-6 py-4 max-w-7xl mx-auto">
-        {/* spacer for mobile view*/}
-        <div className="md:hidden w-6" />
+    <nav className="sticky top-0 z-50 w-full border-b border-border/80 bg-background/80 backdrop-blur-md">
+      <div className="mx-auto flex w-full max-w-7xl items-center justify-between px-4 py-3 sm:px-6 sm:py-4">
+        <div className="size-10 md:hidden" aria-hidden />
 
-        <div className="text-2xl font-semibold tracking-tight text-zinc-900">
+        <Link
+          href="/"
+          className="text-2xl font-semibold tracking-tight text-foreground"
+        >
           TravelRight
-        </div>
+        </Link>
 
-        {/* Desktop nav (md and up) */}
-        <div className="hidden md:flex items-center gap-10">
+        <div className="hidden items-center gap-10 md:flex">
           <div className="flex items-center gap-8 text-sm font-medium">
             {NAV_ITEMS.map((item) => (
               <NavLink
@@ -86,29 +91,42 @@ const Navbar = async () => {
               />
             ))}
           </div>
-          <div className="flex items-center gap-3 border-l border-zinc-200 pl-6">
-            <WelcomeUser name={username} />
-            <AuthButton />
+          <div className="flex items-center gap-3 border-l border-border pl-6">
+            {user ? (
+              <>
+                <WelcomeUser name={username} />
+                <UserMenu
+                  name={user.name}
+                  email={user.email}
+                  image={user.image}
+                />
+              </>
+            ) : (
+              <>
+                <ThemeToggle />
+                <AuthButton />
+              </>
+            )}
           </div>
         </div>
 
-        {/* Mobile nav */}
         <div className="md:hidden">
           <Sheet>
-            <SheetTrigger className="rounded-md p-1.5 hover:bg-zinc-100 transition-colors">
-              <Menu size={22} className="text-zinc-700" />
+            <SheetTrigger className="rounded-full p-2 text-foreground transition-colors hover:bg-muted">
+              <Menu size={22} />
+              <span className="sr-only">Open menu</span>
             </SheetTrigger>
             <SheetContent side="right" className="w-72">
-              <SheetHeader className="flex flex-col justify-center items-start border-b border-zinc-100 pb-4">
+              <SheetHeader className="flex flex-col items-start justify-center border-b border-border pb-4">
                 <SheetTitle className="text-2xl font-semibold tracking-tight">
                   TravelRight
                 </SheetTitle>
-                <SheetDescription className="text-sm text-zinc-500">
+                <SheetDescription className="text-sm text-muted-foreground">
                   Planning made easy
                 </SheetDescription>
               </SheetHeader>
 
-              <div className="border-b border-zinc-100 py-2 px-1">
+              <div className="border-b border-border px-1 py-2">
                 <WelcomeUser name={username} />
               </div>
 
@@ -116,23 +134,25 @@ const Navbar = async () => {
                 {NAV_ITEMS.map((item) => (
                   <SheetClose
                     key={item.href}
+                    nativeButton={false}
                     render={
                       <Link
                         href={item.href}
-                        className="group flex w-full items-center gap-2 text-zinc-600 hover:text-zinc-950 transition-colors duration-200"
+                        className="group flex w-full items-center gap-2 text-muted-foreground transition-colors duration-200 hover:text-foreground"
                       />
                     }
                   >
                     <item.icon
                       size={20}
-                      className="text-zinc-400 group-hover:text-zinc-900 transition-colors duration-200"
+                      className="text-muted-foreground transition-colors duration-200 group-hover:text-foreground"
                     />
                     <span className="text-xl font-medium">{item.label}</span>
                   </SheetClose>
                 ))}
               </div>
 
-              <div className="mt-auto p-2 border-t border-zinc-100">
+              <div className="mt-auto flex flex-col gap-3 border-t border-border p-4">
+                <ThemeChoice />
                 <AuthButton />
               </div>
             </SheetContent>

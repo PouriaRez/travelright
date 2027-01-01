@@ -14,6 +14,7 @@ import {
   addChatToStore,
   createChatSession,
   DEFAULT_CHAT_NAME,
+  deleteChatFromStore,
   deriveChatTitle,
   getActiveChat,
   loadChatStore,
@@ -21,9 +22,11 @@ import {
   setActiveChat,
   updateChatInStore,
   type ChatMessage,
+  type ChatSession,
   type ChatStore,
 } from '@/lib/chat-storage';
 import { LoginModal } from '@/app/components/Authentication/LoginModal';
+import { DeleteChatModal } from './DeleteChatModal';
 import {
   guestLoginRequired,
   LOGIN_REQUIRED_CODE,
@@ -55,6 +58,9 @@ export default function TravelChatPage() {
   const [error, setError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
   const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [chatPendingDelete, setChatPendingDelete] = useState<ChatSession | null>(
+    null,
+  );
   const { status } = useSession();
   const isAuthenticated = status === 'authenticated';
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -122,6 +128,30 @@ export default function TravelChatPage() {
   function handleRenameChat(chatId: string, name: string) {
     if (!store) return;
     setStore(updateChatInStore(store, chatId, { name }));
+  }
+
+  function handleRequestDeleteChat(chatId: string) {
+    if (loading || !store) return;
+    if (guestLocked) {
+      setLoginModalOpen(true);
+      return;
+    }
+    const chat = store.chats.find((c) => c.id === chatId);
+    if (!chat) return;
+    setChatPendingDelete(chat);
+    setMobileNavOpen(false);
+  }
+
+  function handleConfirmDeleteChat() {
+    if (!store || !chatPendingDelete) return;
+    const deletedActive = store.activeChatId === chatPendingDelete.id;
+    setStore(deleteChatFromStore(store, chatPendingDelete.id));
+    setChatPendingDelete(null);
+    if (deletedActive) {
+      setError(null);
+      setInput('');
+      inputRef.current?.focus();
+    }
   }
 
   async function sendMessage(e?: React.FormEvent, text?: string) {
@@ -197,6 +227,7 @@ export default function TravelChatPage() {
     onSelect: handleSelectChat,
     onNewChat: handleNewChat,
     onRename: handleRenameChat,
+    onDelete: handleRequestDeleteChat,
     disabled: loading || guestLocked,
   };
 
@@ -396,6 +427,14 @@ export default function TravelChatPage() {
       </div>
 
       <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
+      <DeleteChatModal
+        open={chatPendingDelete !== null}
+        chatName={chatPendingDelete?.name ?? ''}
+        onOpenChange={(open) => {
+          if (!open) setChatPendingDelete(null);
+        }}
+        onConfirm={handleConfirmDeleteChat}
+      />
     </div>
   );
 }

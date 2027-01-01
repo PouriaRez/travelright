@@ -165,3 +165,16 @@ export function setActiveChat(store: ChatStore, chatId: string): ChatStore {
   if (!store.chats.some((c) => c.id === chatId)) return store;
   return { ...store, activeChatId: chatId };
 }
+
+export function deleteChatFromStore(store: ChatStore, chatId: string): ChatStore {
+  if (!store.chats.some((c) => c.id === chatId)) return store;
+
+  const remaining = store.chats.filter((c) => c.id !== chatId);
+  if (remaining.length === 0) return createDefaultStore();
+
+  return {
+    activeChatId:
+      store.activeChatId === chatId ? remaining[0].id : store.activeChatId,
+    chats: remaining,
+  };
+}

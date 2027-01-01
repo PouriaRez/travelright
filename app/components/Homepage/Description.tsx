@@ -63,15 +63,15 @@ const PillarCard = ({
     <div
       ref={ref}
       style={{ transitionDelay: isInView ? `${delay}ms` : '0ms' }}
-      className={`group relative rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm transition-all duration-700 ease-out hover:-translate-y-2 hover:shadow-xl hover:border-zinc-300 ${
+      className={`group relative rounded-2xl border border-border bg-card p-8 transition-all duration-700 ease-out hover:-translate-y-1 hover:border-primary/30 ${
         isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'
       }`}
     >
-      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-900 text-white transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6">
+      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
         <Icon size={22} />
       </div>
-      <h3 className="mb-2 text-xl font-semibold text-zinc-900">{title}</h3>
-      <p className="text-zinc-600 leading-relaxed">{body}</p>
+      <h3 className="mb-2 text-xl font-semibold text-foreground">{title}</h3>
+      <p className="leading-relaxed text-muted-foreground">{body}</p>
     </div>
   );
 };
@@ -80,7 +80,7 @@ const Description = () => {
   const { ref: headingRef, isInView: headingInView } = useInView();
 
   return (
-    <section className="w-full py-24 px-6 bg-zinc-50">
+    <section className="w-full bg-muted/40 px-6 py-24">
       <div className="mx-auto max-w-5xl">
         <div
           ref={headingRef}
@@ -90,13 +90,13 @@ const Description = () => {
               : 'opacity-0 translate-y-6'
           }`}
         >
-          <span className="mb-3 inline-block text-sm font-semibold uppercase tracking-widest text-zinc-500">
+          <span className="mb-3 inline-block text-sm font-semibold tracking-widest text-primary uppercase">
             How It Works
           </span>
-          <h2 className="text-3xl sm:text-4xl font-bold text-zinc-900 tracking-tight">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground sm:text-4xl">
             What we&apos;re all about
           </h2>
-          <p className="mx-auto mt-4 max-w-xl text-zinc-600">
+          <p className="mx-auto mt-4 max-w-xl text-muted-foreground">
             No more scrolling endless blogs and review sites — tell us what you
             like, and let AI find the spots worth your time.
           </p>

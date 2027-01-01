@@ -8,13 +8,13 @@ export default async function AuthButton() {
     return (
       <div>
         <form
-          className="flex flex-col justify-center items-center"
+          className="flex flex-col items-center justify-center"
           action={async () => {
             'use server';
             await signOut();
           }}
         >
-          <Button variant="destructive" type="submit" className="w-full h-12">
+          <Button variant="outline" type="submit" className="w-full">
             Sign out
           </Button>
         </form>
@@ -24,15 +24,13 @@ export default async function AuthButton() {
 
   return (
     <form
-      className="flex flex-col justify-center items-center"
+      className="flex flex-col items-center justify-center"
       action={async () => {
         'use server';
         await signIn('google');
       }}
     >
-      <Button variant="secondary" type="submit">
-        Sign in with Google
-      </Button>
+      <Button type="submit">Sign in with Google</Button>
     </form>
   );
 }

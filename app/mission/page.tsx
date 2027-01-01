@@ -73,15 +73,15 @@ const ValueCard = ({
     <div
       ref={ref}
       style={{ transitionDelay: isInView ? `${delay}ms` : '0ms' }}
-      className={`group rounded-2xl border border-zinc-200 bg-white p-8 shadow-sm transition-all duration-700 ease-out hover:-translate-y-2 hover:shadow-xl hover:border-zinc-300 ${
+      className={`group rounded-2xl border border-border bg-card p-8 transition-all duration-700 ease-out hover:-translate-y-1 hover:border-primary/30 ${
         isInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-10'
       }`}
     >
-      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-zinc-900 text-white transition-transform duration-500 group-hover:scale-110 group-hover:rotate-6">
+      <div className="mb-5 flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
         <Icon size={22} />
       </div>
-      <h3 className="mb-2 text-xl font-semibold text-zinc-900">{title}</h3>
-      <p className="text-zinc-600 leading-relaxed">{body}</p>
+      <h3 className="mb-2 text-xl font-semibold text-foreground">{title}</h3>
+      <p className="leading-relaxed text-muted-foreground">{body}</p>
     </div>
   );
 };
@@ -92,30 +92,28 @@ const MissionPage = () => {
   const { ref: ctaRef, isInView: ctaInView } = useInView();
 
   return (
-    <div className="w-full">
-      {/* Hero */}
-      <section className="w-full py-28 px-6 bg-zinc-900">
+    <div className="w-full bg-background">
+      <section className="w-full border-b border-border bg-muted px-6 py-16 sm:py-24 md:py-28">
         <div
           ref={heroRef}
           className={`mx-auto max-w-3xl text-center transition-all duration-700 ease-out ${
             heroInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
           }`}
         >
-          <span className="mb-4 inline-block text-sm font-semibold uppercase tracking-widest text-zinc-400">
+          <span className="mb-4 inline-block text-sm font-semibold tracking-widest text-primary uppercase">
             Our Mission
           </span>
-          <h1 className="text-4xl sm:text-5xl font-bold text-white tracking-tight leading-tight">
+          <h1 className="text-4xl leading-tight font-bold tracking-tight text-foreground sm:text-5xl">
             Travel planning shouldn&apos;t feel like a second job
           </h1>
-          <p className="mx-auto mt-6 max-w-xl text-lg text-zinc-300">
+          <p className="mx-auto mt-6 max-w-xl text-lg text-muted-foreground">
             We&apos;re building a smarter way to discover places worth your time
             — matched to who you are, not a generic checklist.
           </p>
         </div>
       </section>
 
-      {/* Story */}
-      <section className="w-full py-24 px-6 bg-white">
+      <section className="w-full bg-background px-6 py-16 sm:py-20 md:py-24">
         <div
           ref={storyRef}
           className={`mx-auto max-w-2xl text-center transition-all duration-700 ease-out ${
@@ -124,10 +122,10 @@ const MissionPage = () => {
               : 'opacity-0 translate-y-6'
           }`}
         >
-          <h2 className="text-3xl font-bold text-zinc-900 tracking-tight">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">
             Why we built TravelRight
           </h2>
-          <p className="mt-5 text-zinc-600 leading-relaxed">
+          <p className="mt-5 leading-relaxed text-muted-foreground">
             Every trip starts the same way: dozens of open tabs, conflicting
             blog posts, and reviews that don&apos;t know anything about you. We
             thought planning a trip should feel as exciting as taking one — so
@@ -138,11 +136,10 @@ const MissionPage = () => {
         </div>
       </section>
 
-      {/* Values */}
-      <section className="w-full py-24 px-6 bg-zinc-50">
+      <section className="w-full bg-muted/40 px-6 py-24">
         <div className="mx-auto max-w-5xl">
           <div className="mb-16 text-center">
-            <h2 className="text-3xl font-bold text-zinc-900 tracking-tight">
+            <h2 className="text-3xl font-bold tracking-tight text-foreground">
               What we believe in
             </h2>
           </div>
@@ -154,23 +151,22 @@ const MissionPage = () => {
         </div>
       </section>
 
-      {/* CTA */}
-      <section className="w-full py-24 px-6 bg-white">
+      <section className="w-full bg-background px-6 py-24">
         <div
           ref={ctaRef}
           className={`mx-auto max-w-2xl text-center transition-all duration-700 ease-out ${
             ctaInView ? 'opacity-100 translate-y-0' : 'opacity-0 translate-y-6'
           }`}
         >
-          <h2 className="text-3xl font-bold text-zinc-900 tracking-tight">
+          <h2 className="text-3xl font-bold tracking-tight text-foreground">
             Ready to find your next trip?
           </h2>
-          <p className="mt-4 text-zinc-600">
+          <p className="mt-4 text-muted-foreground">
             Tell us what you like, and let us handle the rest.
           </p>
           <Link
             href="/gather/information"
-            className={cn(buttonVariants({ size: 'lg' }), 'group mt-8 text-lg')}
+            className={cn(buttonVariants({ size: 'lg' }), 'group mt-8')}
           >
             Plan My Trip
             <ArrowRight className="transition-transform duration-300 group-hover:translate-x-1" />

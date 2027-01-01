@@ -38,14 +38,13 @@ export function LoginModal({
           <Button
             type="button"
             variant="ghost"
-            className="rounded-3xl"
             onClick={() => onOpenChange(false)}
           >
             Not now
           </Button>
           <Button
             type="button"
-            className="gap-2 rounded-3xl"
+            className="gap-2"
             onClick={() => signIn('google')}
           >
             <LogIn className="size-4" aria-hidden />

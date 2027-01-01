@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { createOpenAICompatible } from '@ai-sdk/openai-compatible';
+import { createGoogle } from '@ai-sdk/google';
 import { headers } from 'next/headers';
 import { auth } from '@/auth';
 import { canGuestPostChatMessages, LOGIN_REQUIRED_CODE } from '@/lib/guest-chat';
@@ -7,10 +7,8 @@ import { ratelimit } from '../../../lib/rate-limit';
 import { generateText, isStepCount } from 'ai';
 import { searchPlacesTool } from '../../../lib/ai/tools/search-place';
 
-const hf = createOpenAICompatible({
-  name: 'huggingface',
-  baseURL: 'https://router.huggingface.co/v1',
-  apiKey: process.env.HF_TOKEN,
+const google = createGoogle({
+  apiKey: process.env.GOOGLE_AI_TOKEN,
 });
 
 // const SYSTEM_PROMPT = `You are TravelRight's trip assistant.
@@ -104,7 +102,7 @@ export async function POST(req: NextRequest) {
 
   try {
     const result = await generateText({
-      model: hf('meta-llama/Llama-3.3-70B-Instruct'),
+      model: google('gemini-helium'),
       system: SYSTEM_PROMPT,
       messages,
       tools: { search_places: searchPlacesTool },

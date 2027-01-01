@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/components/ui/button';
 import { cn } from '@/lib/utils';
 import type { ChatSession } from '@/lib/chat-storage';
-import { Check, MessageSquarePlus, Pencil, X } from 'lucide-react';
+import { Check, MessageSquarePlus, Pencil, Trash2, X } from 'lucide-react';
 
 type ChatSidebarProps = {
   chats: ChatSession[];
@@ -12,6 +12,7 @@ type ChatSidebarProps = {
   onSelect: (id: string) => void;
   onNewChat: () => void;
   onRename: (id: string, name: string) => void;
+  onDelete: (id: string) => void;
   disabled?: boolean;
   className?: string;
 };
@@ -22,6 +23,7 @@ export function ChatSidebar({
   onSelect,
   onNewChat,
   onRename,
+  onDelete,
   disabled,
   className,
 }: ChatSidebarProps) {
@@ -38,6 +40,12 @@ export function ChatSidebar({
     if (disabled) return;
     setEditingId(chat.id);
     setDraftName(chat.name);
+  }
+
+  function startDelete(chat: ChatSession, e: React.MouseEvent) {
+    e.stopPropagation();
+    if (disabled) return;
+    onDelete(chat.id);
   }
 
   function commitRename(chatId: string) {
@@ -138,14 +146,28 @@ export function ChatSidebar({
                       size="icon-xs"
                       variant="ghost"
                       className={cn(
-                        'shrink-0 opacity-0 transition-opacity group-hover:opacity-100',
-                        isActive && 'opacity-100',
+                        'shrink-0 opacity-100 transition-opacity md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
+                        isActive && 'md:opacity-100',
                       )}
                       onClick={(e) => startRename(chat, e)}
                       disabled={disabled}
                       aria-label={`Rename ${chat.name}`}
                     >
                       <Pencil className="size-3.5" />
+                    </Button>
+                    <Button
+                      type="button"
+                      size="icon-xs"
+                      variant="ghost"
+                      className={cn(
+                        'shrink-0 text-muted-foreground opacity-100 transition-opacity hover:text-destructive md:opacity-0 md:group-hover:opacity-100 md:group-focus-within:opacity-100',
+                        isActive && 'md:opacity-100',
+                      )}
+                      onClick={(e) => startDelete(chat, e)}
+                      disabled={disabled}
+                      aria-label={`Delete ${chat.name}`}
+                    >
+                      <Trash2 className="size-3.5" />
                     </Button>
                   </div>
                 )}
