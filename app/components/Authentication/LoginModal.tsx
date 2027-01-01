@@ -21,8 +21,9 @@ type LoginModalProps = {
 export function LoginModal({
   open,
   onOpenChange,
-  title = 'Sign in to keep planning',
-  description = "You've used your free preview. Sign in with Google to send more messages, start new chats, and save your trip ideas.",
+  title = 'Sign in to start planning',
+  description =
+    'Sign in with Google to send messages, start new chats, and save your trip ideas.',
 }: LoginModalProps) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>

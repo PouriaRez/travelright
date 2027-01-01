@@ -12,25 +12,19 @@ import {
 import { cn } from '@/lib/utils';
 import {
   addChatToStore,
-  createChatSession,
-  DEFAULT_CHAT_NAME,
+  clearLocalChatStorage,
+  createEmptyStore,
   deleteChatFromStore,
-  deriveChatTitle,
   getActiveChat,
-  loadChatStore,
-  saveChatStore,
+  replaceChatInStore,
   setActiveChat,
   updateChatInStore,
-  type ChatMessage,
   type ChatSession,
   type ChatStore,
 } from '@/lib/chat-storage';
 import { LoginModal } from '@/app/components/Authentication/LoginModal';
 import { DeleteChatModal } from './DeleteChatModal';
-import {
-  guestLoginRequired,
-  LOGIN_REQUIRED_CODE,
-} from '@/lib/guest-chat';
+import { LOGIN_REQUIRED_CODE } from '@/lib/chat-auth';
 import { ChatSidebar } from './ChatSidebar';
 import { useSession } from 'next-auth/react';
 import {
@@ -52,36 +46,95 @@ const SUGGESTIONS = [
 ];
 
 export default function TravelChatPage() {
-  const [store, setStore] = useState<ChatStore | null>(null);
+  const [remoteStore, setRemoteStore] = useState<ChatStore | null>(null);
+  const [loadedChatIds, setLoadedChatIds] = useState<string[]>([]);
   const [input, setInput] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [mobileNavOpen, setMobileNavOpen] = useState(false);
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
+  const [loginPromptDismissed, setLoginPromptDismissed] = useState(false);
   const [chatPendingDelete, setChatPendingDelete] = useState<ChatSession | null>(
     null,
   );
   const { status } = useSession();
+  const sessionReady = status !== 'loading';
   const isAuthenticated = status === 'authenticated';
+  const chatLocked = sessionReady && !isAuthenticated;
+  const composerLocked = !sessionReady || chatLocked;
+  const loginModalOpen = chatLocked && !loginPromptDismissed;
   const scrollRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLInputElement>(null);
 
+  const store = !sessionReady
+    ? null
+    : !isAuthenticated
+      ? createEmptyStore()
+      : remoteStore;
   const activeChat = store ? getActiveChat(store) : null;
   const messages = activeChat?.messages ?? [];
-  const guestLocked = guestLoginRequired(store, isAuthenticated);
 
   useEffect(() => {
-    setStore(loadChatStore());
-  }, []);
+    if (!sessionReady || !isAuthenticated) {
+      if (sessionReady && !isAuthenticated) {
+        clearLocalChatStorage();
+      }
+      return;
+    }
 
-  useEffect(() => {
-    if (!store) return;
-    saveChatStore(store);
-  }, [store]);
+    let cancelled = false;
 
-  useEffect(() => {
-    if (guestLocked) setLoginModalOpen(true);
-  }, [guestLocked]);
+    async function loadChats() {
+      try {
+        const res = await fetch('/api/chats');
+        const data = await res.json();
+
+        if (!res.ok) {
+          if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
+            setLoginPromptDismissed(false);
+          }
+          if (!cancelled) {
+            setError(data.error ?? GENERIC_ERROR);
+            setRemoteStore(createEmptyStore());
+          }
+          return;
+        }
+
+        const chats = (data.chats ?? []) as ChatSession[];
+        const activeChatId =
+          typeof data.activeChatId === 'string'
+            ? data.activeChatId
+            : (chats[0]?.id ?? '');
+
+        if (cancelled) return;
+        setRemoteStore({ activeChatId, chats });
+        setLoadedChatIds([]);
+        setError(null);
+
+        if (activeChatId) {
+          const detailRes = await fetch(`/api/chats/${activeChatId}`);
+          const detail = await detailRes.json();
+          if (!cancelled && detailRes.ok && detail.chat) {
+            setRemoteStore((prev) =>
+              prev
+                ? replaceChatInStore(prev, detail.chat as ChatSession)
+                : prev,
+            );
+            setLoadedChatIds([activeChatId]);
+          }
+        }
+      } catch {
+        if (!cancelled) {
+          setError(GENERIC_ERROR);
+          setRemoteStore(createEmptyStore());
+        }
+      }
+    }
+
+    void loadChats();
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionReady, isAuthenticated]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({
@@ -90,50 +143,112 @@ export default function TravelChatPage() {
     });
   }, [messages, loading, error, store?.activeChatId]);
 
+  function promptLogin() {
+    setLoginPromptDismissed(false);
+  }
+
   function requireLoginOr(action: () => void) {
-    if (guestLocked) {
-      setLoginModalOpen(true);
+    if (!sessionReady) return;
+    if (chatLocked) {
+      promptLogin();
       return;
     }
     action();
   }
 
-  function handleNewChat() {
-    if (loading) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
+  async function handleNewChat() {
+    if (loading || !sessionReady) return;
+    if (chatLocked) {
+      promptLogin();
       return;
     }
-    const chat = createChatSession();
-    setStore((prev) => (prev ? addChatToStore(prev, chat) : prev));
-    setError(null);
-    setInput('');
-    setMobileNavOpen(false);
-    inputRef.current?.focus();
+
+    try {
+      const res = await fetch('/api/chats', { method: 'POST' });
+      const data = await res.json();
+      if (!res.ok) {
+        if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
+          promptLogin();
+        }
+        setError(data.error ?? GENERIC_ERROR);
+        return;
+      }
+
+      const chat = data.chat as ChatSession;
+      setRemoteStore((prev) =>
+        prev ? addChatToStore(prev, chat) : { activeChatId: chat.id, chats: [chat] },
+      );
+      setLoadedChatIds((prev) =>
+        prev.includes(chat.id) ? prev : [...prev, chat.id],
+      );
+      setError(null);
+      setInput('');
+      setMobileNavOpen(false);
+      inputRef.current?.focus();
+    } catch {
+      setError(GENERIC_ERROR);
+    }
   }
 
-  function handleSelectChat(chatId: string) {
+  async function handleSelectChat(chatId: string) {
     if (loading || !store || chatId === store.activeChatId) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
-      return;
-    }
-    setStore(setActiveChat(store, chatId));
+    setRemoteStore(setActiveChat(store, chatId));
     setError(null);
     setInput('');
     setMobileNavOpen(false);
-    inputRef.current?.focus();
+
+    if (loadedChatIds.includes(chatId)) {
+      inputRef.current?.focus();
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/chats/${chatId}`);
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? GENERIC_ERROR);
+        return;
+      }
+      setRemoteStore((prev) =>
+        prev ? replaceChatInStore(prev, data.chat as ChatSession) : prev,
+      );
+      setLoadedChatIds((prev) =>
+        prev.includes(chatId) ? prev : [...prev, chatId],
+      );
+    } catch {
+      setError(GENERIC_ERROR);
+    } finally {
+      inputRef.current?.focus();
+    }
   }
 
-  function handleRenameChat(chatId: string, name: string) {
+  async function handleRenameChat(chatId: string, name: string) {
     if (!store) return;
-    setStore(updateChatInStore(store, chatId, { name }));
+    setRemoteStore(updateChatInStore(store, chatId, { name }));
+
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ name }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error ?? GENERIC_ERROR);
+        return;
+      }
+      setRemoteStore((prev) =>
+        prev ? replaceChatInStore(prev, data.chat as ChatSession) : prev,
+      );
+    } catch {
+      setError(GENERIC_ERROR);
+    }
   }
 
   function handleRequestDeleteChat(chatId: string) {
     if (loading || !store) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
+    if (chatLocked) {
+      promptLogin();
       return;
     }
     const chat = store.chats.find((c) => c.id === chatId);
@@ -142,15 +257,58 @@ export default function TravelChatPage() {
     setMobileNavOpen(false);
   }
 
-  function handleConfirmDeleteChat() {
+  async function handleConfirmDeleteChat() {
     if (!store || !chatPendingDelete) return;
-    const deletedActive = store.activeChatId === chatPendingDelete.id;
-    setStore(deleteChatFromStore(store, chatPendingDelete.id));
-    setChatPendingDelete(null);
-    if (deletedActive) {
-      setError(null);
-      setInput('');
-      inputRef.current?.focus();
+    const chatId = chatPendingDelete.id;
+    const deletedActive = store.activeChatId === chatId;
+
+    try {
+      const res = await fetch(`/api/chats/${chatId}`, { method: 'DELETE' });
+      const data = await res.json().catch(() => null);
+      if (!res.ok) {
+        if (res.status === 401 && data?.code === LOGIN_REQUIRED_CODE) {
+          promptLogin();
+        }
+        setError(data?.error ?? GENERIC_ERROR);
+        return;
+      }
+
+      let nextStore = deleteChatFromStore(store, chatId);
+      setLoadedChatIds((prev) => prev.filter((id) => id !== chatId));
+      setChatPendingDelete(null);
+
+      if (nextStore.chats.length === 0) {
+        const createRes = await fetch('/api/chats', { method: 'POST' });
+        const createData = await createRes.json();
+        if (!createRes.ok) {
+          setRemoteStore(nextStore);
+          setError(createData.error ?? GENERIC_ERROR);
+          return;
+        }
+        const chat = createData.chat as ChatSession;
+        nextStore = { activeChatId: chat.id, chats: [chat] };
+        setLoadedChatIds([chat.id]);
+      } else if (deletedActive && nextStore.activeChatId) {
+        const detailRes = await fetch(`/api/chats/${nextStore.activeChatId}`);
+        const detail = await detailRes.json();
+        if (detailRes.ok && detail.chat) {
+          nextStore = replaceChatInStore(nextStore, detail.chat as ChatSession);
+          setLoadedChatIds((prev) =>
+            prev.includes(nextStore.activeChatId)
+              ? prev
+              : [...prev, nextStore.activeChatId],
+          );
+        }
+      }
+
+      setRemoteStore(nextStore);
+      if (deletedActive) {
+        setError(null);
+        setInput('');
+        inputRef.current?.focus();
+      }
+    } catch {
+      setError(GENERIC_ERROR);
     }
   }
 
@@ -158,24 +316,16 @@ export default function TravelChatPage() {
     e?.preventDefault();
     const content = (text ?? input).trim();
     if (!content || loading || !store || !activeChat) return;
-    if (guestLocked) {
-      setLoginModalOpen(true);
+    if (!sessionReady) return;
+    if (chatLocked) {
+      promptLogin();
       return;
     }
 
     const chatId = activeChat.id;
-    const newMessages: ChatMessage[] = [
-      ...activeChat.messages,
-      { role: 'user', content },
-    ];
-
-    const shouldAutoTitle =
-      activeChat.name === DEFAULT_CHAT_NAME && activeChat.messages.length === 0;
-
-    setStore(
+    setRemoteStore(
       updateChatInStore(store, chatId, {
-        messages: newMessages,
-        ...(shouldAutoTitle ? { name: deriveChatTitle(content) } : {}),
+        messages: [...activeChat.messages, { role: 'user', content }],
       }),
     );
     setInput('');
@@ -186,30 +336,39 @@ export default function TravelChatPage() {
       const res = await fetch('/api/chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ messages: newMessages }),
+        body: JSON.stringify({ chatId, content }),
       });
 
       const data = await res.json();
 
       if (!res.ok) {
         if (res.status === 401 && data.code === LOGIN_REQUIRED_CODE) {
-          setLoginModalOpen(true);
+          promptLogin();
         }
         setError(data.error ?? GENERIC_ERROR);
         return;
       }
 
-      setStore((prev) => {
-        if (!prev) return prev;
-        const chat = prev.chats.find((c) => c.id === chatId);
-        if (!chat) return prev;
-        return updateChatInStore(prev, chatId, {
-          messages: [
-            ...chat.messages,
-            { role: 'assistant', content: data.content },
-          ],
+      if (data.chat) {
+        setRemoteStore((prev) =>
+          prev ? replaceChatInStore(prev, data.chat as ChatSession) : prev,
+        );
+        setLoadedChatIds((prev) =>
+          prev.includes(chatId) ? prev : [...prev, chatId],
+        );
+      } else {
+        setRemoteStore((prev) => {
+          if (!prev) return prev;
+          const chat = prev.chats.find((c) => c.id === chatId);
+          if (!chat) return prev;
+          return updateChatInStore(prev, chatId, {
+            messages: [
+              ...chat.messages,
+              { role: 'assistant', content: data.content },
+            ],
+          });
         });
-      });
+      }
     } catch {
       setError(GENERIC_ERROR);
     } finally {
@@ -228,7 +387,7 @@ export default function TravelChatPage() {
     onNewChat: handleNewChat,
     onRename: handleRenameChat,
     onDelete: handleRequestDeleteChat,
-    disabled: loading || guestLocked,
+    disabled: loading || chatLocked,
   };
 
   return (
@@ -390,6 +549,9 @@ export default function TravelChatPage() {
             <footer className="border-t border-border/80 bg-card/80 p-4 backdrop-blur-sm md:px-6 md:py-5">
               <form
                 onSubmit={(e) => sendMessage(e)}
+                onClick={() => {
+                  if (chatLocked) promptLogin();
+                }}
                 className="mx-auto flex w-full max-w-3xl items-center gap-2 rounded-4xl border border-input bg-background p-1.5 pl-4 shadow-sm transition-[box-shadow,border-color] focus-within:border-ring/50 focus-within:ring-3 focus-within:ring-ring/20 md:max-w-4xl"
               >
                 <input
@@ -397,14 +559,14 @@ export default function TravelChatPage() {
                   value={input}
                   onChange={(e) => setInput(e.target.value)}
                   placeholder="Where do you want to go?"
-                  disabled={loading || !hydrated || guestLocked}
-                  className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:opacity-60"
+                  disabled={loading || !hydrated || composerLocked}
+                  className="min-w-0 flex-1 bg-transparent py-2.5 text-sm text-foreground outline-none placeholder:text-muted-foreground disabled:pointer-events-none disabled:opacity-60"
                 />
                 <Button
                   type="submit"
                   size="icon"
                   disabled={
-                    loading || !input.trim() || !hydrated || guestLocked
+                    loading || !input.trim() || !hydrated || composerLocked
                   }
                   className="size-10 shrink-0 rounded-3xl"
                   aria-label="Send message"
@@ -417,8 +579,8 @@ export default function TravelChatPage() {
                 </Button>
               </form>
               <p className="mx-auto mt-2 max-w-3xl text-center text-xs text-muted-foreground md:max-w-4xl">
-                {guestLocked
-                  ? 'Sign in to continue this conversation.'
+                {chatLocked
+                  ? 'Sign in to start planning.'
                   : 'AI suggestions—always double-check dates and bookings.'}
               </p>
             </footer>
@@ -426,7 +588,12 @@ export default function TravelChatPage() {
         </div>
       </div>
 
-      <LoginModal open={loginModalOpen} onOpenChange={setLoginModalOpen} />
+      <LoginModal
+        open={loginModalOpen}
+        onOpenChange={(open) => {
+          if (!open) setLoginPromptDismissed(true);
+        }}
+      />
       <DeleteChatModal
         open={chatPendingDelete !== null}
         chatName={chatPendingDelete?.name ?? ''}

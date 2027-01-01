@@ -2,6 +2,7 @@
 
 import { SessionProvider } from 'next-auth/react';
 import { ThemeProvider } from 'next-themes';
+import { ChatStorageCleaner } from '@/app/components/Authentication/ChatStorageCleaner';
 
 export function Providers({ children }: { children: React.ReactNode }) {
   return (
@@ -12,6 +13,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
         enableSystem
         disableTransitionOnChange
       >
+        <ChatStorageCleaner />
         {children}
       </ThemeProvider>
     </SessionProvider>
